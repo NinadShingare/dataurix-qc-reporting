@@ -1,0 +1,14 @@
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Generated reports
+output/
+
+# Data and client files
+*.xlsx
+*.zip
+
+# Secrets
+.env

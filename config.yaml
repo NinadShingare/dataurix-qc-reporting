@@ -1,0 +1,63 @@
+# Settings for the QC checks. Restart the app after changing this file.
+
+# Sheets to check. Each sheet is checked on its own, so duplicates across sheets are not found.
+# The uploaded file must contain every sheet listed here. Sheets not listed are ignored.
+#
+# Under each sheet:  short name: column header exactly as it appears in that sheet.
+# Use the same short names in every sheet, because the settings below refer to them.
+# Leave out a column the sheet does not have; rules that need it show as SKIPPED RUN.
+sheets:
+  Synthetic HR Test Data:
+    employee_id: "Header / Profile Summary | Employee ID [11]"
+    name: "Personal Information | Display Name [35]"
+    date_of_birth: "Personal Information | Date of Birth [41]"
+    address: "Addresses | Permanent Address [49]"
+    phone: "Contact Information | Mobile Number 1 [48]"
+    email: "Contact Information | Personal Email ID [47]"
+    bank_account: "Bank Information | Bank Account Number (Mock)"  # only in the test files with duplicates
+    status: "Job Information | Employee Status [97]"
+    scenario: DQ Test Scenario
+
+  # Example of a second sheet with different columns:
+  # Contractors:
+  #   name: "Full Name"
+  #   phone: "Contact No"
+
+# Rule name: columns that must ALL match for rows to be duplicates.
+# The rules run on every sheet. Their names are also the values accepted by the API.
+rules:
+  name_dob_address: [name, date_of_birth, address]
+  name_phone: [name, phone]
+  name_email: [name, email]
+  name_bank_account: [name, bank_account]
+  exact_match: all  # the whole row must be the same, compared exactly as typed
+
+# Columns left out when comparing whole rows, because they differ even between exact copies.
+# Use the short name if the column has one above, otherwise the header from the Excel file.
+exact_match_ignore: ["Test Record #", scenario]
+
+# Values of the status column that mean the employee has left. Upper/lower case is ignored.
+# Any other value, or a blank, counts as active. Someone with both an active and an inactive
+# record is reported as "rehired" instead of as a duplicate.
+inactive_statuses: [Inactive, Left, Terminated, Resigned]
+
+# How to clean these columns, so the same value typed differently in two rows still matches.
+# Columns not listed here are cleaned as plain text.
+date_columns: [date_of_birth]
+phone_columns: [phone]
+
+# Date formats accepted in date_columns, tried from top to bottom. A date in any other format
+# counts as blank. Keep the quotes. %d = day, %m = month, %Y = year, %b = Jan, %B = January.
+date_formats:
+  - "%Y-%m-%d"           # 1990-04-03
+  - "%Y-%m-%d %H:%M:%S"  # 1990-04-03 00:00:00, how real Excel dates are read, so keep this one
+  - "%Y/%m/%d"           # 1990/04/03
+  - "%d-%m-%Y"           # 03-04-1990 (day first)
+  - "%d/%m/%Y"           # 03/04/1990 (day first)
+  - "%d.%m.%Y"           # 03.04.1990 (day first)
+
+# Folder where a copy of every report is saved, inside the project folder.
+output_folder: output
+
+# Columns shown first in the duplicates tabs of the report. All other columns follow them.
+report_columns: [employee_id, name, status, date_of_birth, address, phone, email, bank_account, scenario]
