@@ -1,4 +1,5 @@
-# Settings for the QC checks. Restart the app after changing this file.
+# Settings for the QC checks: lists and tables. Settings with a single value are in .env.
+# Restart the app after changing this file.
 
 # Sheets to check. Each sheet is checked on its own, so duplicates across sheets are not found.
 # The uploaded file must contain every sheet listed here. Sheets not listed are ignored.
@@ -41,6 +42,18 @@ exact_match_ignore: ["Test Record #", scenario]
 # record is reported as "rehired" instead of as a duplicate.
 inactive_statuses: [Inactive, Left, Terminated, Resigned]
 
+# Match probability for the records that no rule found (the uniques). They stay in "uniques";
+# likely pairs are listed in the "Possible - ..." tab for a person to review.
+# The limits and other single values are in .env, as MATCH_...
+possible_match:
+  columns: [name, date_of_birth, phone, email, bank_account, address]  # columns to compare
+
+  # ASSUMPTION, not measured. Adjust it once people have reviewed real pairs.
+  # If two records are the same person, how often is a column the same, similar or different?
+  # Used to calculate the points of each column. A pair does not have to reach these numbers.
+  # Must add up to 1, and none may be 0. See "How the points are calculated" in the readme.
+  same_person: {same: 0.75, similar: 0.10, different: 0.15}
+
 # How to clean these columns, so the same value typed differently in two rows still matches.
 # Columns not listed here are cleaned as plain text.
 date_columns: [date_of_birth]
@@ -55,9 +68,6 @@ date_formats:
   - "%d-%m-%Y"           # 03-04-1990 (day first)
   - "%d/%m/%Y"           # 03/04/1990 (day first)
   - "%d.%m.%Y"           # 03.04.1990 (day first)
-
-# Folder where a copy of every report is saved, inside the project folder.
-output_folder: output
 
 # Columns shown first in the duplicates tabs of the report. All other columns follow them.
 report_columns: [employee_id, name, status, date_of_birth, address, phone, email, bank_account, scenario]

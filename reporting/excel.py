@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pandas as pd
+from openpyxl.styles import Alignment
 
 from checks.registry import OUTPUT_FOLDER, REPORT_COLUMNS
 
@@ -24,17 +25,22 @@ def save_report(report: bytes, input_name: str) -> Path:
 
 
 def write_report(
-    results: dict[str, list[dict]], people: dict[str, pd.DataFrame], total_records: dict[str, int]
+    results: dict[str, list[dict]],
+    people: dict[str, pd.DataFrame],
+    possible: dict[str, dict],
+    total_records: dict[str, int],
 ) -> bytes:
-    """One Summary tab for all checked sheets, then two tabs per sheet: Dup and Inference.
+    """One Summary tab for all checked sheets, then three tabs per sheet: Dup, Status Inference, Possible.
 
     Dup has the duplicate and rehired rows in full.
-    Inference has one line per person with the result in words.
+    Status Inference has one line per person with the result in words.
+    Possible has one line per pair of records that are probably the same person.
     All arguments have one entry per checked sheet.
     """
     summary = []
     for sheet, sheet_results in results.items():
         summary += summarise(sheet, sheet_results, total_records[sheet])
+        summary.append(summarise_possible(sheet, possible[sheet]))
 
     buffer = BytesIO()  # build the file in memory
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
@@ -50,12 +56,28 @@ def write_report(
             people[sheet].to_excel(writer, sheet_name=tab, index=False)
             writer.sheets[tab].freeze_panes = "A2"  # keep the header in view
 
+            tab = tab_name("Possible", sheet, list(writer.sheets))
+            pairs = possible[sheet]["rows"]  # None if the check did not run
+            (pd.DataFrame() if pairs is None else pairs).to_excel(writer, sheet_name=tab, index=False)
+            writer.sheets[tab].freeze_panes = "A2"
+            show_all_lines(writer.sheets[tab])
+
         # Make the columns wide enough to read.
         for tab in writer.sheets.values():
             for column in tab.columns:
-                width = max(len(str(cell.value or "")) for cell in column)
-                tab.column_dimensions[column[0].column_letter].width = min(width + 2, 50)
+                # A cell can have several lines, so look for the longest line.
+                width = max(len(line) for cell in column for line in str(cell.value or "").split("\n"))
+                tab.column_dimensions[column[0].column_letter].width = min(width + 2, 70 if tab.title.startswith("Possible") else 50)
     return buffer.getvalue()
+
+
+def show_all_lines(tab) -> None:
+    """Make the rows high enough for cells with several lines, such as the values in Possible."""
+    for row in tab.iter_rows(min_row=2):  # row 1 is the header
+        for cell in row:
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+        lines = max(str(cell.value or "").count("\n") + 1 for cell in row)
+        tab.row_dimensions[row[0].row].height = 15 * lines  # 15 is the height of one line
 
 
 def tab_name(prefix: str, sheet: str, used: list[str]) -> str:
@@ -95,6 +117,15 @@ def summarise(sheet: str, results: list[dict], total_records: int) -> list[dict]
     lines.append({"Sheet": sheet, "Rule": "uniques", "Groups": uniques, "Rows": uniques})
     lines.append({"Sheet": sheet, "Rule": "Total", "Groups": groups, "Rows": total_records})
     return lines
+
+
+def summarise_possible(sheet: str, possible: dict) -> dict:
+    """The possible_match line. Its records are also counted in uniques, so it comes after Total."""
+    line = {"Sheet": sheet, "Rule": "possible_match"}
+    if possible["rows"] is None:
+        return line | {"Groups": possible["status"]}
+    # Groups = pairs, Rows = unique records with at least one possible match.
+    return line | {"Groups": len(possible["rows"]), "Rows": possible["records"]}
 
 
 def combine(results: list[dict]) -> pd.DataFrame:

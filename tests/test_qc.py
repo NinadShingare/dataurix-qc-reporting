@@ -4,11 +4,12 @@ from io import BytesIO
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import Workbook
 
 from checks.duplicate import find_duplicates, find_exact_duplicates
 from checks.registry import RULES, SHEETS
 from main import app
-from reporting.excel import save_report, tab_name
+from reporting.excel import save_report, show_all_lines, tab_name
 
 
 @pytest.fixture(autouse=True)
@@ -136,18 +137,21 @@ def test_api_runs_the_requested_rules(query, expected):
     report = pd.read_excel(BytesIO(response.content), sheet_name=None)
     for sheet in SHEETS:
         summary = report["Summary"].query("Sheet == @sheet").set_index("Rule")[["Groups", "Rows"]]
-        assert list(summary.index) == [*expected, "rehired", "uniques", "Total"]
+        assert list(summary.index) == [*expected, "rehired", "uniques", "Total", "possible_match"]
         assert summary.at["Total", "Rows"] == 3
         if expected == ["name_bank_account"]:
             assert summary.at["name_bank_account", "Groups"].startswith("SKIPPED RUN")
             assert summary.at["rehired", "Groups"].startswith("SKIPPED RUN")
             assert pd.isna(summary.at["uniques", "Rows"])  # nothing was compared
+            assert summary.at["possible_match", "Groups"].startswith("SKIPPED RUN")
             continue
         for rule in expected:
             if rule != "name_bank_account":
                 assert list(summary.loc[rule]) == [1, 2]
         assert list(summary.loc["rehired"]) == [0, 0]
-        assert list(report[f"Inference - {sheet}"[:31]]["Excel rows"]) == ["2, 3"]
+        assert list(summary.loc["possible_match"]) == [0, 0]
+        assert report[f"Possible - {sheet}"[:31]].empty
+        assert list(report[f"Status Inference - {sheet}"[:31]]["Excel rows"]) == ["2, 3"]
         # The same two rows are flagged by several rules but counted once.
         assert list(summary.loc["uniques"]) == [1, 1]
         assert summary.at["Total", "Groups"] == 2  # one duplicated employee + one unique
@@ -195,20 +199,31 @@ def test_each_sheet_is_checked_on_its_own(two_sheets):
 
     # One tab per sheet, each with only its own rows and columns.
     assert list(report) == [
-        "Summary", "Dup - Employees", "Inference - Employees",
-        "Dup - Contractors", "Inference - Contractors",
+        "Summary",
+        "Dup - Employees", "Status Inference - Employees", "Possible - Employees",
+        "Dup - Contractors", "Status Inference - Contractors", "Possible - Contractors",
     ]
     assert report["Dup - Employees"].empty
     assert "bank_account" not in report["Dup - Employees"].columns
     # These sheets have no status column: duplicates are still found, but nobody can be rehired.
     assert summary.at[("Contractors", "rehired"), "Groups"] == "SKIPPED RUN, no columns: status"
-    people = report["Inference - Contractors"]
+    people = report["Status Inference - Contractors"]
     assert list(people["Result"]) == ["Duplicate: keep one"]
     assert people["Active"].isna().all()
     duplicates = report["Dup - Contractors"]
     assert set(duplicates["Excel row"]) == {3, 4}
     assert set(duplicates["name"]) == {"Amit Shah", "AMIT SHAH"}
     assert set(duplicates["name (original)"]) == {"z"}
+
+
+def test_rows_are_high_enough_for_all_lines():
+    tab = Workbook().active
+    tab.append(["Same", "Similar"])
+    tab.append(["email", "phone A: 1\nphone B: 2"])
+    tab.append(["email", None])
+    show_all_lines(tab)
+    assert [tab.row_dimensions[row].height for row in (2, 3)] == [30, 15]
+    assert tab["B2"].alignment.wrap_text
 
 
 def test_tab_names_fit_excel_and_stay_different():
