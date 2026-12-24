@@ -137,7 +137,12 @@ def test_api_runs_the_requested_rules(query, expected):
     for sheet in SHEETS:
         summary = report["Summary"].query("Sheet == @sheet").set_index("Finding")
         findings = [label(rule, "finding") for rule in ["rehired", *expected, "uniques"]]
-        assert list(summary.index) == [*findings, "Total"]
+        # The similar key check runs with all rules, but not if only other rules were chosen.
+        runs_all = expected == list(RULES)
+        possible = [label("similar_key", "finding")] if runs_all else []
+        assert list(summary.index) == [*findings, "Total", *possible]
+        assert (f"Possible - {sheet}"[:31] in report) == runs_all
+        summary = summary.drop(index=possible)
         summary.index = ["rehired", *expected, "uniques", "Total"]  # short names, easier to test
         meaning, summary = summary["What it means"], summary[["People", "Records"]]
         assert summary.at["Total", "Records"] == 3
@@ -164,6 +169,19 @@ def test_api_runs_the_requested_rules(query, expected):
         assert set(duplicates["Finding"]) == {label(ran[0], "finding")}
         # Columns that are not in the config are shown too, after the key columns.
         assert duplicates.columns[-1] == "Some other column"
+
+
+def test_similar_key_can_run_alone():
+    response = call_api(configured_file(), "?rules=similar_key")
+    assert response.status_code == 200
+    report = pd.read_excel(BytesIO(response.content), sheet_name=None)
+    for sheet in SHEETS:
+        # No rule found the two identical employees first, so the key check reports them.
+        pairs = report[f"Possible - {sheet}"[:31]]
+        assert list(zip(pairs["Row A"], pairs["Row B"])) == [(2, 3)]
+        line = report["Summary"].query("Sheet == @sheet").iloc[-1]
+        assert line["Finding"] == label("similar_key", "finding")
+        assert line["Records"] == 2
 
 
 @pytest.fixture

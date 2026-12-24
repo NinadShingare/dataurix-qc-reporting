@@ -16,6 +16,15 @@ sheets:
     email: "Contact Information | Personal Email ID [47]"
     bank_account: "Bank Information | Bank Account Number (Mock)"  # only in the test files with duplicates
     status: "Job Information | Employee Status [97]"
+    # Only used by similar_key below:
+    present_address: "Addresses | Present Address [50]"
+    emergency_name: "Primary Emergency Contact | Contact Name [51]"
+    emergency_phone: "Primary Emergency Contact | Phone [53]"
+    marital_date: "Personal Information | Marital Status Since [40]"
+    last_ctc: "Previous Employment | Last Drawn Annual CTC [154]"
+    aadhaar: "National ID Information | Aadhaar Number [67]"
+    uan: "National ID Information | Universal Account Number [68]"
+    pan: "National ID Information | Permanent Account Number [70]"
     scenario: DQ Test Scenario
 
   # Example of a second sheet with different columns:
@@ -34,6 +43,38 @@ rules:
   name_phone: [name, phone]
   name_email: [name, email]
   name_bank_account: [name, bank_account]
+
+# Possible duplicates: takes a few characters of each column below and joins them into one string
+# per record, such as "divy199004031main4567". Records that no rule above found are reported for
+# review if their whole string is alike enough to that of another record. They stay in the unique
+# count. In the API this check is called similar_key.
+similar_key:
+  # Column: number of characters. 4 = the first 4, -4 = the last 4. Spaces and symbols are not counted.
+  # Use the end for columns that all start the same, such as XXXX XXXX 7821 or 98000...
+  # A column is left out of a run if more than half of the records have the same piece.
+  # employee_id is not used, because someone who is entered again usually gets a new one.
+  columns:
+    name: 4
+    date_of_birth: 8  # the full date, as 19900403
+    address: 6
+    phone: -4
+    email: 10
+    bank_account: -4
+    present_address: 6
+    emergency_name: 4
+    emergency_phone: -4
+    marital_date: -4  # day and month
+    last_ctc: 4
+    aadhaar: -4
+    uan: -4
+    pan: -5
+  # How alike two strings must be, in percent. Lower finds more, but also more wrong pairs.
+  min_similarity: 65
+  # Records with fewer filled columns than this are not compared: too little to go by.
+  min_filled: 5
+  # For speed, two records are only compared if their piece of at least one of these is the same.
+  # Choose columns with many different values. A column such as city would make it very slow.
+  compare_if_same: [date_of_birth, phone, email, bank_account, emergency_phone]
 
 # How the rules are named in the report. The API keeps using the short names above.
 #   finding: the full name    short: used in the "Matched on" column    meaning: the explanation
@@ -66,6 +107,8 @@ rule_labels:
   uniques:
     finding: "No duplicate found from rules"
     meaning: "No other record matched"
+  similar_key:
+    finding: "To review: possible duplicate (similar key)"
 
 # Columns left out when comparing whole rows, because they differ even between exact copies.
 # Use the short name if the column has one above, otherwise the header from the Excel file.
@@ -78,8 +121,8 @@ inactive_statuses: [Inactive, Left, Terminated, Resigned]
 
 # How to clean these columns, so the same value typed differently in two rows still matches.
 # Columns not listed here are cleaned as plain text.
-date_columns: [date_of_birth]
-phone_columns: [phone]
+date_columns: [date_of_birth, marital_date]
+phone_columns: [phone, emergency_phone]
 
 # Date formats accepted in date_columns, tried from top to bottom. A date in any other format
 # counts as blank. Keep the quotes. %d = day, %m = month, %Y = year, %b = Jan, %B = January.

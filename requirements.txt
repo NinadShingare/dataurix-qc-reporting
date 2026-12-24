@@ -4,6 +4,7 @@ fastapi>=0.168
 uvicorn>=0.58
 python-multipart>=0.0.37
 pyyaml>=6.0
+rapidfuzz>=3.0
 
 # tests
 pytest>=9

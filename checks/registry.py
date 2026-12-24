@@ -11,6 +11,7 @@ SHEETS = config["sheets"]
 
 # Everything below uses the short names, so it applies to every sheet.
 RULES = config["rules"]  # rule name -> columns that must all match, or "all" for the whole row
+SIMILAR_KEY = config["similar_key"]  # settings for finding possible duplicates
 RULE_LABELS = config["rule_labels"]  # rule name -> how it is named in the report
 EXACT_MATCH_IGNORE = config["exact_match_ignore"]
 INACTIVE_STATUSES = config["inactive_statuses"]

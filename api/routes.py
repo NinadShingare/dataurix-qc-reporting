@@ -13,7 +13,7 @@ router = APIRouter()
 
 # "all" and the rule names from config.yaml as a fixed set of choices. FastAPI shows them
 # as a list on the /docs page and rejects any other name with error 422.
-RuleName = Enum("RuleName", {rule: rule for rule in ["all", *RULES]}, type=str)
+RuleName = Enum("RuleName", {rule: rule for rule in ["all", *RULES, "similar_key"]}, type=str)
 
 
 

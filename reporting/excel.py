@@ -29,17 +29,23 @@ def save_report(report: bytes, input_name: str) -> Path:
 
 
 def write_report(
-    results: dict[str, list[dict]], people: dict[str, pd.DataFrame], total_records: dict[str, int]
+    results: dict[str, list[dict]],
+    people: dict[str, pd.DataFrame],
+    possible: dict[str, dict | None],
+    total_records: dict[str, int],
 ) -> bytes:
-    """One Summary tab for all checked sheets, then two tabs per sheet: Dup and Inference.
+    """One Summary tab for all checked sheets, then up to three tabs per sheet.
 
     Dup has the duplicate and rehired rows in full.
-    Inference has one line per person with the result in words.
+    Status Inference has one line per person with the result in words.
+    Possible has one line per pair of records with a similar string, if that check was chosen.
     All arguments have one entry per checked sheet.
     """
     summary = []
     for sheet, sheet_results in results.items():
         summary += summarise(sheet, sheet_results, total_records[sheet])
+        if possible[sheet]:
+            summary.append(summarise_possible(sheet, possible[sheet]))
 
     buffer = BytesIO()  # build the file in memory
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
@@ -54,6 +60,11 @@ def write_report(
             tab = tab_name("Status Inference", sheet, list(writer.sheets))
             people[sheet].to_excel(writer, sheet_name=tab, index=False)
             writer.sheets[tab].freeze_panes = "A2"  # keep the header in view
+
+            if possible[sheet] and possible[sheet]["rows"] is not None:
+                tab = tab_name("Possible", sheet, list(writer.sheets))
+                possible[sheet]["rows"].to_excel(writer, sheet_name=tab, index=False)
+                writer.sheets[tab].freeze_panes = "A2"
 
         # Make the columns wide enough to read.
         for tab in writer.sheets.values():
@@ -112,6 +123,21 @@ def summarise(sheet: str, results: list[dict], total_records: int) -> list[dict]
         add_line(label("uniques", "finding"), "Not counted, because no rule could run", None, None)
         add_line("Total", None, None, total_records)
     return lines
+
+
+def summarise_possible(sheet: str, possible: dict) -> dict:
+    """The line for possible duplicates. It comes after Total, because its records are not
+    confirmed duplicates and are already counted above."""
+    if possible["rows"] is None:
+        meaning = possible["status"]
+    else:
+        meaning = f"Pairs to check: {len(possible['rows'])}. Already counted above"
+    if possible["left_out"]:
+        meaning += f". Not used, values hardly vary: {', '.join(possible['left_out'])}"
+    return {
+        "Sheet": sheet, "Finding": label("similar_key", "finding"), "What it means": meaning,
+        "People": None, "Records": possible["records"],
+    }
 
 
 def combine(results: list[dict]) -> pd.DataFrame:

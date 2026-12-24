@@ -34,6 +34,10 @@ Test files:
   labelled "Planted: ..." in the DQ Test Scenario column
 - `test-data1000rows-with-duplicates-v3.xlsx`: the same again, plus more duplicates and
   employees who left and were rehired
+- `test-data1000rows-with-duplicates-v5.xlsx`: the same again, plus near-duplicates for the
+  `similar_key` check (rows 1053 to 1064)
+- `test-data-realistic-1000rows.xlsx`: invented data that looks like a real HR extract, with
+  duplicates, rehires and errors. `test-data-realistic-answer-key.xlsx` lists every one of them
 
 Tests:
 
@@ -58,8 +62,16 @@ Someone with both an active and an inactive record has left and joined again. Th
 reported under `rehired` instead of under the rules. The values that mean inactive are listed
 under `inactive_statuses`.
 
-The report has a Summary tab, and for each checked sheet a `Dup - ...` tab (the full rows)
-and a `Status Inference - ...` tab (one line per person, with the result in words).
+The `similar_key` check looks for possible duplicates among the records that no rule found. It takes
+a few characters of each column under `similar_key` in `config.yaml` and joins them into one string
+per record. Two records whose strings are at least `min_similarity` percent alike are listed for a
+person to review. They are not confirmed duplicates, so they stay in the unique count, and their
+Summary line comes after the Total. To stay fast with many records, two records are only compared if
+their piece of at least one `compare_if_same` column is the same.
+
+The report has a Summary tab, and for each checked sheet a `Dup - ...` tab (the full rows),
+a `Status Inference - ...` tab (one line per person, with the result in words) and a
+`Possible - ...` tab (one line per pair with a similar string).
 
 To check several sheets, list each one under `sheets` in `config.yaml` with its own column
 names. Each sheet is checked on its own, so duplicates across sheets are not found.
