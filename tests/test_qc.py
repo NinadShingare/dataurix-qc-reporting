@@ -195,8 +195,8 @@ def test_each_sheet_is_checked_on_its_own(two_sheets):
     summary = report["Summary"].set_index(["Sheet", "Finding"])
     meaning = summary["What it means"]
     summary = summary[["People", "Records"]]
-    same_phone = "Duplicate: same name and phone"
-    same_account = "Duplicate: same name and bank account"
+    same_phone = label("name_phone", "finding")
+    same_account = label("name_bank_account", "finding")
 
     assert list(summary.loc[("Employees", same_phone)]) == [0, 0]  # Divya is not matched across sheets
     assert meaning[("Employees", same_account)].startswith("SKIPPED RUN")
@@ -214,13 +214,15 @@ def test_each_sheet_is_checked_on_its_own(two_sheets):
     assert report["Dup - Employees"].empty
     assert "bank_account" not in report["Dup - Employees"].columns
     # These sheets have no status column: duplicates are still found, but nobody can be rehired.
-    assert meaning[("Contractors", "Rehired")] == "SKIPPED RUN, no columns: status"
+    assert meaning[("Contractors", label("rehired", "finding"))] == "SKIPPED RUN, no columns: status"
     people = report["Status Inference - Contractors"]
     assert list(people["Result"]) == ["Duplicate: keep one"]
     assert people["Active"].isna().all()
     duplicates = report["Dup - Contractors"]
     assert list(duplicates["Excel row"]) == [3, 4]
-    assert set(duplicates["Matched on"]) == {"Name + phone, Name + bank account"}
+    assert set(duplicates["Matched on"]) == {
+        ", ".join(label(rule, "short") for rule in ["name_phone", "name_bank_account"])
+    }
     assert set(duplicates["name"]) == {"Amit Shah", "AMIT SHAH"}
     assert set(duplicates["name (original)"]) == {"z"}
 
@@ -235,7 +237,7 @@ def test_every_rule_has_a_label():
 def test_a_rule_without_a_label_shows_its_own_name():
     rows = pd.DataFrame({"Group": [1, 1]})
     lines = summarise("Staff", [{"rule": "new_rule", "status": "Duplicates found", "rows": rows}], 3)
-    assert [line["Finding"] for line in lines] == ["new_rule", "No duplicate found", "Total"]
+    assert [line["Finding"] for line in lines] == ["new_rule", label("uniques", "finding"), "Total"]
     assert [line["People"] for line in lines] == [1, 1, 2]
 
 
