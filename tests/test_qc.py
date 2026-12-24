@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from checks.duplicate import find_duplicates, find_exact_duplicates
-from checks.registry import RULE_LABELS, RULES, SHEETS
+from checks.registry import REPORT_COLUMNS, RULE_LABELS, RULES, SHEETS
 from main import app
 from reporting.excel import label, save_report, summarise, tab_name
 
@@ -168,7 +168,9 @@ def test_api_runs_the_requested_rules(query, expected):
         assert set(duplicates["Matched on"]) == {", ".join(label(rule, "short") for rule in ran)}
         assert set(duplicates["Finding"]) == {label(ran[0], "finding")}
         # Columns that are not in the config are shown too, after the key columns.
-        assert duplicates.columns[-1] == "Some other column"
+        shown = list(duplicates.columns)
+        key_columns = [column for column in REPORT_COLUMNS if column in shown]
+        assert shown.index("Some other column") > max(map(shown.index, key_columns))
 
 
 def test_similar_key_can_run_alone():

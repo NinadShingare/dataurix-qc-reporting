@@ -65,7 +65,7 @@ def test_string_takes_characters_from_the_start_or_the_end():
     ({"name": None}, True),
     ({"name": "D. Sharma"} | new("address"), True),
     ({"name": "Dviya Sharma", "date_of_birth": "1990-03-04"}, True),
-    ({"address": "12 Lake Rd, Pune 411001"} | new("phone", "bank_account"), True),
+    ({"name": "Dviya Sharma", "address": "12 Lake Rd, Pune 411001"} | new("phone", "bank_account"), True),
     # Known limit: too much of the string changed.
     (new("address", "phone", "email", "bank_account"), False),
     # Different people: twins with one family phone and the same emergency contact.
