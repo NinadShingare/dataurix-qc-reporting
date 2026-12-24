@@ -6,9 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from checks.duplicate import find_duplicates, find_exact_duplicates
-from checks.registry import RULES, SHEETS
+from checks.registry import RULE_LABELS, RULES, SHEETS
 from main import app
-from reporting.excel import save_report, tab_name
+from reporting.excel import label, save_report, summarise, tab_name
 
 
 @pytest.fixture(autouse=True)
@@ -135,24 +135,33 @@ def test_api_runs_the_requested_rules(query, expected):
     assert response.status_code == 200
     report = pd.read_excel(BytesIO(response.content), sheet_name=None)
     for sheet in SHEETS:
-        summary = report["Summary"].query("Sheet == @sheet").set_index("Rule")[["Groups", "Rows"]]
-        assert list(summary.index) == [*expected, "rehired", "uniques", "Total"]
-        assert summary.at["Total", "Rows"] == 3
+        summary = report["Summary"].query("Sheet == @sheet").set_index("Finding")
+        findings = [label(rule, "finding") for rule in ["rehired", *expected, "uniques"]]
+        assert list(summary.index) == [*findings, "Total"]
+        summary.index = ["rehired", *expected, "uniques", "Total"]  # short names, easier to test
+        meaning, summary = summary["What it means"], summary[["People", "Records"]]
+        assert summary.at["Total", "Records"] == 3
         if expected == ["name_bank_account"]:
-            assert summary.at["name_bank_account", "Groups"].startswith("SKIPPED RUN")
-            assert summary.at["rehired", "Groups"].startswith("SKIPPED RUN")
-            assert pd.isna(summary.at["uniques", "Rows"])  # nothing was compared
+            assert meaning["name_bank_account"].startswith("SKIPPED RUN")
+            assert meaning["rehired"].startswith("SKIPPED RUN")
+            assert summary.drop(index="Total").isna().all(axis=None)  # nothing was compared
+            assert pd.isna(summary.at["Total", "People"])
             continue
-        for rule in expected:
-            if rule != "name_bank_account":
-                assert list(summary.loc[rule]) == [1, 2]
-        assert list(summary.loc["rehired"]) == [0, 0]
-        assert list(report[f"Inference - {sheet}"[:31]]["Excel rows"]) == ["2, 3"]
-        # The same two rows are flagged by several rules but counted once.
+        # Several rules find the same two rows, but only the first one counts them.
+        ran = [rule for rule in expected if rule != "name_bank_account"]
+        assert list(summary.loc[ran[0]]) == [1, 2]
+        for rule in [*ran[1:], "rehired"]:
+            assert list(summary.loc[rule]) == [0, 0]
+        assert list(report[f"Status Inference - {sheet}"[:31]]["Excel rows"]) == ["2, 3"]
         assert list(summary.loc["uniques"]) == [1, 1]
-        assert summary.at["Total", "Groups"] == 2  # one duplicated employee + one unique
+        assert summary.at["Total", "People"] == 2  # one duplicated employee + one unique
+        # The lines above the Total add up to it.
+        lines = summary.drop(index=["Total", "name_bank_account"], errors="ignore")
+        assert list(lines.sum()) == list(summary.loc["Total"])
         duplicates = report[f"Dup - {sheet}"]
-        assert set(duplicates["Excel row"]) == {2, 3}
+        assert list(duplicates["Excel row"]) == [2, 3]  # each row is listed once
+        assert set(duplicates["Matched on"]) == {", ".join(label(rule, "short") for rule in ran)}
+        assert set(duplicates["Finding"]) == {label(ran[0], "finding")}
         # Columns that are not in the config are shown too, after the key columns.
         assert duplicates.columns[-1] == "Some other column"
 
@@ -183,32 +192,51 @@ def test_each_sheet_is_checked_on_its_own(two_sheets):
     response = call_api(sheets, "?rules=name_phone&rules=name_bank_account")
     assert response.status_code == 200
     report = pd.read_excel(BytesIO(response.content), sheet_name=None)
-    summary = report["Summary"].set_index(["Sheet", "Rule"])
+    summary = report["Summary"].set_index(["Sheet", "Finding"])
+    meaning = summary["What it means"]
+    summary = summary[["People", "Records"]]
+    same_phone = "Duplicate: same name and phone"
+    same_account = "Duplicate: same name and bank account"
 
-    assert list(summary.loc[("Employees", "name_phone")]) == [0, 0]  # Divya is not matched across sheets
-    assert summary.at[("Employees", "name_bank_account"), "Groups"].startswith("SKIPPED RUN")
-    assert summary.at[("Employees", "Total"), "Rows"] == 2
-    assert list(summary.loc[("Contractors", "name_phone")]) == [1, 2]
-    assert list(summary.loc[("Contractors", "name_bank_account")]) == [1, 2]
-    assert summary.at[("Contractors", "Total"), "Rows"] == 3
+    assert list(summary.loc[("Employees", same_phone)]) == [0, 0]  # Divya is not matched across sheets
+    assert meaning[("Employees", same_account)].startswith("SKIPPED RUN")
+    assert summary.at[("Employees", "Total"), "Records"] == 2
+    assert list(summary.loc[("Contractors", same_phone)]) == [1, 2]
+    assert list(summary.loc[("Contractors", same_account)]) == [0, 0]  # already counted above
+    assert summary.at[("Contractors", "Total"), "Records"] == 3
     assert "Notes" not in report["Summary"]["Sheet"].values  # not configured, so ignored
 
     # One tab per sheet, each with only its own rows and columns.
     assert list(report) == [
-        "Summary", "Dup - Employees", "Inference - Employees",
-        "Dup - Contractors", "Inference - Contractors",
+        "Summary", "Dup - Employees", "Status Inference - Employees",
+        "Dup - Contractors", "Status Inference - Contractors",
     ]
     assert report["Dup - Employees"].empty
     assert "bank_account" not in report["Dup - Employees"].columns
     # These sheets have no status column: duplicates are still found, but nobody can be rehired.
-    assert summary.at[("Contractors", "rehired"), "Groups"] == "SKIPPED RUN, no columns: status"
-    people = report["Inference - Contractors"]
+    assert meaning[("Contractors", "Rehired")] == "SKIPPED RUN, no columns: status"
+    people = report["Status Inference - Contractors"]
     assert list(people["Result"]) == ["Duplicate: keep one"]
     assert people["Active"].isna().all()
     duplicates = report["Dup - Contractors"]
-    assert set(duplicates["Excel row"]) == {3, 4}
+    assert list(duplicates["Excel row"]) == [3, 4]
+    assert set(duplicates["Matched on"]) == {"Name + phone, Name + bank account"}
     assert set(duplicates["name"]) == {"Amit Shah", "AMIT SHAH"}
     assert set(duplicates["name (original)"]) == {"z"}
+
+
+def test_every_rule_has_a_label():
+    for rule in RULES:
+        assert {"finding", "short", "meaning"} <= set(RULE_LABELS[rule])
+    findings = [labels["finding"] for labels in RULE_LABELS.values()]
+    assert len(set(findings)) == len(findings)  # two rules with one name could not be told apart
+
+
+def test_a_rule_without_a_label_shows_its_own_name():
+    rows = pd.DataFrame({"Group": [1, 1]})
+    lines = summarise("Staff", [{"rule": "new_rule", "status": "Duplicates found", "rows": rows}], 3)
+    assert [line["Finding"] for line in lines] == ["new_rule", "No duplicate found", "Total"]
+    assert [line["People"] for line in lines] == [1, 1, 2]
 
 
 def test_tab_names_fit_excel_and_stay_different():

@@ -39,19 +39,27 @@ Tests:
 
     .venv\Scripts\python -m pytest
 
-The rules, sheets and column names are in `config.yaml`. Restart the app after changing it.
+The rules, sheets and column names are in `config.yaml`. Restart the app after changing it
+(Ctrl+C, then start it again): `--reload` only notices changes in `.py` files, not in `config.yaml`.
 The original data has no bank account column, so that rule shows as SKIPPED RUN for it.
 The file with duplicates has a bank account column with mock numbers.
 
 The `exact_match` rule compares whole rows, exactly as typed. Columns that differ even between
 exact copies, such as a serial number, must be listed under `exact_match_ignore`.
 
+Every rule searches all rows, but each person is counted only once in the report: under
+`rehired` if they were, otherwise under the first rule in `config.yaml` that found them. So the
+lines of the Summary add up to the Total. The `Matched on` column lists every rule that found a row.
+
+The report shows the rules under plain names, such as "Duplicate: same name and phone" for
+`name_phone`. Change them under `rule_labels` in `config.yaml`.
+
 Someone with both an active and an inactive record has left and joined again. They are
 reported under `rehired` instead of under the rules. The values that mean inactive are listed
 under `inactive_statuses`.
 
 The report has a Summary tab, and for each checked sheet a `Dup - ...` tab (the full rows)
-and an `Inference - ...` tab (one line per person, with the result in words).
+and a `Status Inference - ...` tab (one line per person, with the result in words).
 
 To check several sheets, list each one under `sheets` in `config.yaml` with its own column
 names. Each sheet is checked on its own, so duplicates across sheets are not found.

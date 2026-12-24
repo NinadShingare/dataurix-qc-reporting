@@ -29,39 +29,55 @@ def link_people(results: list[dict]) -> pd.Series:
 
 
 def is_inactive(df: pd.DataFrame) -> pd.Series:
-    """True for rows with an inactive status. A blank or unknown status counts as active."""
+    """True for rows with an inactive status. A blank or unknown counts as active."""
     inactive = clean_text(pd.Series(INACTIVE_STATUSES))
     return clean_text(df["status"]).isin(inactive)
 
 
-def separate_rehired(df: pd.DataFrame, results: list[dict], people: pd.Series) -> list[dict]:
-    """Move rehired people out of the rules and into one extra result named "rehired".
+def count_once(df: pd.DataFrame, results: list[dict], people: pd.Series) -> list[dict]:
+    """Put each person under one rule only, so that the counts add up to the total.
 
-    Rehired: the person has at least one active and at least one inactive record.
+    The rules have already searched all the rows, so no match is missed. Here we only decide
+    where to count each person: under "rehired" if they are, otherwise under the first rule
+    that found any of their rows. "Matched on" still lists every rule that found the row.
     """
-    if "status" not in df.columns:
-        return [*results, {"rule": "rehired", "status": "SKIPPED RUN, no columns: status", "rows": None}]
-    if all(result["rows"] is None for result in results):
-        return [*results, {"rule": "rehired", "status": "SKIPPED RUN, no rule could run", "rows": None}]
-
-    # For each row: does its person have any inactive record, and are all of them inactive?
-    inactive = is_inactive(df)[people.index].groupby(people)
-    rehired = people[inactive.transform("any") & ~inactive.transform("all")]
-
-    remaining = []
+    matched_on = {}  # row index -> all rules that found this row
+    rule_of = {}  # person number -> the one rule this person is counted under
     for result in results:
-        rows = result["rows"]
-        if rows is not None:
-            rows = rows[~rows.index.isin(rehired.index)]
-            # Number the groups again, so there are no gaps where a group was removed.
-            rows = rows.assign(Group=pd.factorize(rows["Group"])[0] + 1)
-            result = {**result, "status": "Passed" if rows.empty else "Duplicates found", "rows": rows}
-        remaining.append(result)
+        if result["rows"] is None:  # the rule did not run
+            continue
+        for row, person in people[result["rows"].index].items():
+            matched_on.setdefault(row, []).append(result["rule"])
+            rule_of.setdefault(person, result["rule"])  # keeps the first rule, ignores later ones
 
-    rows = df.loc[rehired.index]
-    rows.insert(0, "Group", pd.factorize(rehired)[0] + 1)  # one group per person
-    rows = rows.sort_values("Group", kind="stable")
-    return [*remaining, {"rule": "rehired", "status": "Passed" if rows.empty else "Rehired found", "rows": rows}]
+    # Rehired: the person has at least one active and at least one inactive record.
+    if "status" not in df.columns:
+        rehired_status = "SKIPPED RUN, no columns: status"
+    elif all(result["rows"] is None for result in results):
+        rehired_status = "SKIPPED RUN, no rule could run"
+    else:
+        rehired_status = None
+        inactive = is_inactive(df)[people.index].groupby(people)
+        for person in people[inactive.transform("any") & ~inactive.transform("all")]:
+            rule_of[person] = "rehired"  # rehired goes before every rule
+
+    def rows_of(rule: str) -> pd.DataFrame:
+        """All rows of the people counted under this rule, with one group per person."""
+        chosen = people[people.map(rule_of) == rule]
+        rows = df.loc[chosen.index]
+        rows.insert(0, "Group", pd.factorize(chosen)[0] + 1)
+        rows.insert(1, "Matched on", [", ".join(matched_on[row]) for row in rows.index])
+        return rows.sort_values("Group", kind="stable")
+
+    if rehired_status:
+        rehired = {"rule": "rehired", "status": rehired_status, "rows": None}
+    else:
+        rows = rows_of("rehired")
+        rehired = {"rule": "rehired", "status": "Passed" if rows.empty else "Rehired found", "rows": rows}
+    return [rehired] + [
+        result if result["rows"] is None else {**result, "rows": rows_of(result["rule"])}
+        for result in results
+    ]
 
 
 def describe_employees(df: pd.DataFrame, people: pd.Series) -> pd.DataFrame:

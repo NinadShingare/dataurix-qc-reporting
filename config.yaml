@@ -25,12 +25,47 @@ sheets:
 
 # Rule name: columns that must ALL match for rows to be duplicates.
 # The rules run on every sheet. Their names are also the values accepted by the API.
+#
+# The order matters for the counts: every rule searches all rows, but each person is counted
+# once, under the first rule here that found them. Rehired people are counted before all rules.
 rules:
+  exact_match: all  # the whole row must be the same, compared exactly as typed
   name_dob_address: [name, date_of_birth, address]
   name_phone: [name, phone]
   name_email: [name, email]
   name_bank_account: [name, bank_account]
-  exact_match: all  # the whole row must be the same, compared exactly as typed
+
+# How the rules are named in the report. The API keeps using the short names above.
+#   finding: the full name    short: used in the "Matched on" column    meaning: the explanation
+# "rehired" and "uniques" are not rules, but they also have a line in the Summary.
+# A rule that is not listed here is shown under its short name.
+rule_labels:
+  rehired:
+    finding: "Possible Rehired"
+    meaning: "Has both an active and an inactive status records"
+  exact_match:
+    finding: "Duplicate: exact copy"
+    short: "Exact copy"
+    meaning: "Exact row match found"
+  name_dob_address:
+    finding: "Duplicate: same name, birth date and address"
+    short: "Name + birth date + address"
+    meaning: "Records share the same name, birth date and address"
+  name_phone:
+    finding: "Duplicate: same name and phone"
+    short: "Name + phone"
+    meaning: "Records share the same name and phone"
+  name_email:
+    finding: "Duplicate: same name and email"
+    short: "Name + email"
+    meaning: "Records share the same name and email"
+  name_bank_account:
+    finding: "Duplicate: same name and bank account"
+    short: "Name + bank account"
+    meaning: "Records share the same name and bank account"
+  uniques:
+    finding: "No duplicate found from rules"
+    meaning: "No other record matched"
 
 # Columns left out when comparing whole rows, because they differ even between exact copies.
 # Use the short name if the column has one above, otherwise the header from the Excel file.

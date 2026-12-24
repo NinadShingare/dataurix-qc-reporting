@@ -1,4 +1,4 @@
-"""Loads the settings from config.yaml. Change them there, not here."""
+"""Loads the settings from config.yaml, once, when the app starts. Change them there, not here."""
 from pathlib import Path
 
 import yaml
@@ -11,6 +11,7 @@ SHEETS = config["sheets"]
 
 # Everything below uses the short names, so it applies to every sheet.
 RULES = config["rules"]  # rule name -> columns that must all match, or "all" for the whole row
+RULE_LABELS = config["rule_labels"]  # rule name -> how it is named in the report
 EXACT_MATCH_IGNORE = config["exact_match_ignore"]
 INACTIVE_STATUSES = config["inactive_statuses"]
 DATE_COLUMNS = config["date_columns"]
